@@ -31,6 +31,19 @@ app.set('trust proxy', trustProxy ? 1 : false);
 //   inert on the default http://localhost dev server and protective in prod.
 // - Cross-Origin-Opener-Policy / Cross-Origin-Resource-Policy: rely on
 //   Helmet's same-origin defaults (the app is standalone and same-origin).
+//
+// NOTE on upgrade-insecure-requests: Helmet merges its own defaults with
+// whatever `directives` we pass, and one of those defaults is
+// `upgrade-insecure-requests` — so it is emitted even though we never ask for
+// it. That directive tells the browser to rewrite every subresource URL to
+// https://. This app is served over plain HTTP with no TLS listener
+// (see docker-compose.yml, port 8585), so the rewrite makes the browser drop
+// the JS/CSS bundles and the SPA mounts nothing: a blank white page. The first
+// document response is unaffected (the header is not known yet), which is why
+// curl and server-side tests look fine while a real browser shows a blank page.
+// Setting the directive to null removes it from Helmet's merged defaults; the
+// remaining defaults (notably `script-src-attr 'none'`) are preserved. If this
+// is ever placed behind a TLS-terminating reverse proxy, re-enable it here.
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
@@ -44,6 +57,7 @@ app.use(helmet({
       baseUri: ["'self'"],
       frameAncestors: ["'none'"],
       formAction: ["'self'"],
+      upgradeInsecureRequests: null,
     },
   },
   strictTransportSecurity: {
