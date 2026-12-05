@@ -13,6 +13,7 @@ function validatePassword(password) {
 function ChangeCredentialsPage() {
   const { changeCredentials, user } = useAuth();
   const navigate = useNavigate();
+  const [currentPassword, setCurrentPassword] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -23,6 +24,10 @@ function ChangeCredentialsPage() {
     e.preventDefault();
     setError('');
 
+    if (!currentPassword) {
+      setError('Current password is required.');
+      return;
+    }
     if (email.length < 3 || email.length > 254) {
       setError('Email must be between 3 and 254 characters.');
       return;
@@ -39,7 +44,7 @@ function ChangeCredentialsPage() {
 
     setSubmitting(true);
     try {
-      await changeCredentials(email, password);
+      await changeCredentials(currentPassword, email, password);
       navigate('/dashboard');
     } catch (err) {
       setError(err.message);
@@ -58,6 +63,16 @@ function ChangeCredentialsPage() {
         </p>
         {error && <div className="alert alert-error">{error}</div>}
         <form onSubmit={handleSubmit}>
+          <div>
+            <label htmlFor="currentPassword">Current Password</label>
+            <input
+              id="currentPassword"
+              type="password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              required
+            />
+          </div>
           <div>
             <label htmlFor="newEmail">New Email</label>
             <input

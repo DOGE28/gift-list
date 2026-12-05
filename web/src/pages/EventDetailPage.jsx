@@ -15,26 +15,25 @@ function EventDetailPage() {
   const [showAddItem, setShowAddItem] = useState(false);
   const [showAddParticipant, setShowAddParticipant] = useState(false);
   const [showGuestTokenModal, setShowGuestTokenModal] = useState(false);
-  const [newItem, setNewItem] = useState({ title: '', url: '', individual_id: '' });
+  const [newItem, setNewItem] = useState({ title: '', url: '', individual_id: '', price: '' });
   const [newParticipant, setNewParticipant] = useState({ individual_id: '' });
-  const [newTokenLabel, setNewTokenLabel] = useState('');
   const [newToken, setNewToken] = useState(null);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [eventData, itemsData, participantsData, tokensData, individualsData] = await Promise.all([
+      // GET /api/events/:id already returns the event, its participants, its
+      // items (same ordering as GET /:id/items) and, for the event owner only,
+      // its guest tokens -- so one round trip is enough.
+      const [eventData, individualsData] = await Promise.all([
         api.getEvent(eventId),
-        api.getItems(eventId),
-        api.getEvent(eventId).then(() => api.getEvent(eventId)), // participants embedded
-        api.getGuestTokens(eventId),
         api.getIndividuals(),
       ]);
       setEvent(eventData.event);
-      setItems(itemsData.items || []);
+      setItems(eventData.items || []);
       setParticipants(eventData.participants || []);
-      setGuestTokens(tokensData.tokens || []);
+      setGuestTokens(eventData.guestTokens || []);
       setIndividuals(individualsData.individuals || []);
     } catch (err) {
       setError(err.message);
@@ -53,7 +52,7 @@ function EventDetailPage() {
     setError('');
     try {
       await api.createItem(eventId, newItem);
-      setNewItem({ title: '', url: '', individual_id: '' });
+      setNewItem({ title: '', url: '', individual_id: '', price: '' });
       setShowAddItem(false);
       await load();
     } catch (err) {
@@ -84,9 +83,8 @@ function EventDetailPage() {
     setSubmitting(true);
     setError('');
     try {
-      const data = await api.createGuestToken(eventId, { label: newTokenLabel });
+      const data = await api.createGuestToken(eventId);
       setNewToken(data.token);
-      setNewTokenLabel('');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -178,9 +176,13 @@ function EventDetailPage() {
             <button
               className="btn btn-danger btn-sm"
               onClick={async () => {
-                if (confirm('Delete this event?')) {
+                if (!confirm('Delete this event?')) return;
+                try {
                   await api.deleteEvent(eventId);
                   window.location.href = '/dashboard';
+                } catch (err) {
+                  // Surface the failure instead of navigating away and losing it.
+                  setError(err.message);
                 }
               }}
             >
@@ -192,9 +194,10 @@ function EventDetailPage() {
         <h3>Participants</h3>
         <div className="grid">
           {participants.map((p) => (
+            // Participants from GET /api/events/:id are { individual_id, name }
+            // only -- there is no notes field to render here.
             <div key={p.individual_id} className="card">
               <h3>{p.name}</h3>
-              {p.notes && <p>{p.notes}</p>}
             </div>
           ))}
           {participants.length === 0 && (
@@ -219,8 +222,9 @@ function EventDetailPage() {
                   {item.added_by_guest_token && <span className="badge badge-guest">Guest</span>}
                 </div>
                 <div className="meta">
-                  {item.price && ` · $${item.price}`}
-                  {item.individual && ` · For ${item.individual.name}`}
+                  {/* `!= null` rather than truthiness so a $0 price still renders. */}
+                  {item.price != null && ` · $${item.price}`}
+                  {item.individual_name && ` · For ${item.individual_name}`}
                 </div>
               </div>
               <div className="item-actions">
@@ -292,7 +296,7 @@ function EventDetailPage() {
                   type="number"
                   min="0"
                   step="0.01"
-                  value={newItem.price || ''}
+                  value={newItem.price}
                   onChange={(e) => setNewItem({ ...newItem, price: e.target.value })}
                 />
               </div>
@@ -358,16 +362,10 @@ function EventDetailPage() {
                 Guest link: <code>{window.location.origin}/g/{newToken}</code>
               </div>
             )}
+            {/* guest_tokens has no label column, and POST /:id/guest-tokens
+                ignores any label sent in the body -- so there is nothing for
+                this field to bind to. */}
             <form onSubmit={handleCreateToken}>
-              <div>
-                <label htmlFor="token-label">Label (optional)</label>
-                <input
-                  id="token-label"
-                  type="text"
-                  value={newTokenLabel}
-                  onChange={(e) => setNewTokenLabel(e.target.value)}
-                />
-              </div>
               <button type="submit" className="btn btn-primary" disabled={submitting}>
                 Generate Token
               </button>
@@ -375,10 +373,15 @@ function EventDetailPage() {
             <div style={{ marginTop: '1rem' }}>
               {guestTokens.map((t) => (
                 <div key={t.id} className="item-list" style={{ marginBottom: '0.5rem' }}>
-                  <div>
-                    <strong>{t.label || 'Unnamed'}</strong>
-                    <span className="meta"> — {t.created_at}</span>
-                  </div>
+                <div>
+                  {/* Tokens have no label column, so identify them by a token
+                      prefix plus their timestamps instead. */}
+                  <strong>
+                    {t.token.slice(0, 8)}…
+                  </strong>
+                  <span className="meta"> — created {t.created_at}</span>
+                  {t.expires_at && <span className="meta"> · expires {t.expires_at}</span>}
+                </div>
                   <div className="item-actions">
                     <button
                       className="btn btn-danger btn-sm"

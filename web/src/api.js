@@ -34,13 +34,14 @@ export const api = {
   logout: () => request('/auth/logout', { method: 'POST' }),
   me: () => request('/auth/me'),
   changeCredentials: (data) => request('/auth/change-credentials', { method: 'POST', body: data }),
+  deleteAccount: (data) => request('/auth/delete-account', { method: 'POST', body: data }),
 
   // Individuals
-  getIndividuals: () => request('/users'),
-  getIndividual: (id) => request(`/users/${id}`),
-  createIndividual: (data) => request('/users', { method: 'POST', body: data }),
-  updateIndividual: (id, data) => request(`/users/${id}`, { method: 'PUT', body: data }),
-  deleteIndividual: (id) => request(`/users/${id}`, { method: 'DELETE' }),
+  getIndividuals: () => request('/individuals'),
+  getIndividual: (id) => request(`/individuals/${id}`),
+  createIndividual: (data) => request('/individuals', { method: 'POST', body: data }),
+  updateIndividual: (id, data) => request(`/individuals/${id}`, { method: 'PUT', body: data }),
+  deleteIndividual: (id) => request(`/individuals/${id}`, { method: 'DELETE' }),
 
   // Events
   getEvents: () => request('/events'),

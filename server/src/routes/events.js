@@ -1,117 +1,133 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
-import { handle, httpError } from '../util.js';
+import { handle, httpError, parseId, cleanText, cleanDate, utcSqlTimestamp } from '../util.js';
 import { requireAuth } from '../middleware/auth.js';
 import { filterItemsForViewer } from '../services/privacy.js';
+import { guestTokenTtlDays } from '../config.js';
 import db from '../db.js';
 
 const router = Router();
 
 router.use(requireAuth);
 
-function getEventWithDetails(db, eventId, viewerId) {
-  const event = db
-    .prepare('SELECT * FROM events WHERE id = ?')
-    .get(eventId);
-  if (!event) return null;
+/**
+ * Load an event, enforcing that the caller owns it.
+ * 404 when it does not exist (do not leak existence), 403 when owned by someone else.
+ */
+function getOwnedEvent(eventId, userId) {
+  const event = db.prepare('SELECT * FROM events WHERE id = ?').get(eventId);
+  if (!event) throw httpError(404, 'Event not found');
+  if (event.user_id !== userId) throw httpError(403, 'Not your event');
+  return event;
+}
 
-  // Check visibility
-  const isOwner = event.user_id === viewerId;
-  const participants = db
+/**
+ * Load an event the caller can view (owner, or owns one of its participants).
+ *
+ * Returns `{ visible: false }` for events that exist but are not the caller's,
+ * so the caller can be told 403 rather than 404. The participants payload
+ * deliberately omits the individual's owner id -- it is not needed by the UI
+ * and would disclose other accounts' ids.
+ */
+function getVisibleEvent(eventId, viewerId) {
+  const event = db.prepare('SELECT * FROM events WHERE id = ?').get(eventId);
+  if (!event) throw httpError(404, 'Event not found');
+
+  const ownsParticipant = db
     .prepare(
-      `SELECT ep.individual_id, i.name, i.user_id as individual_owner
-       FROM event_participants ep
+      `SELECT 1 FROM event_participants ep
        JOIN individuals i ON i.id = ep.individual_id
-       WHERE ep.event_id = ?`
+       WHERE ep.event_id = ? AND i.user_id = ?`
     )
-    .all(eventId);
+    .get(eventId, viewerId);
 
-  const isParticipantOwner = participants.some((p) => p.individual_owner === viewerId);
-
-  if (!isOwner && !isParticipantOwner) {
-    return { visible: false, event };
+  if (event.user_id !== viewerId && !ownsParticipant) {
+    return { visible: false };
   }
 
-  return { visible: true, event, participants };
+  return {
+    visible: true,
+    event,
+    participants: db
+      .prepare(
+        `SELECT ep.individual_id, i.name
+         FROM event_participants ep
+         JOIN individuals i ON i.id = ep.individual_id
+         WHERE ep.event_id = ?`
+      )
+      .all(eventId),
+  };
 }
 
 // GET /api/events
+// Events the caller owns, plus events they can see because one of the
+// participants belongs to them. One query with DISTINCT instead of the
+// previous per-event lookup loop.
 router.get('/', (req, res) => {
   const events = db
-    .prepare('SELECT * FROM events WHERE user_id = ? ORDER BY created_at DESC')
-    .all(req.user.id);
+    .prepare(
+      `SELECT DISTINCT e.* FROM events e
+       LEFT JOIN event_participants ep ON ep.event_id = e.id
+       LEFT JOIN individuals i ON i.id = ep.individual_id
+       WHERE e.user_id = ? OR i.user_id = ?
+       ORDER BY e.created_at DESC`
+    )
+    .all(req.user.id, req.user.id);
 
-  // Also get events where viewer owns a participating individual
-  const ownedIndividuals = db
-    .prepare('SELECT id FROM individuals WHERE user_id = ?')
-    .all(req.user.id)
-    .map((r) => r.id);
-
-  let visibleEvents = [];
-  if (ownedIndividuals.length > 0) {
-    const placeholders = ownedIndividuals.map(() => '?').join(',');
-    const participantEvents = db
-      .prepare(
-        `SELECT DISTINCT ep.event_id
-         FROM event_participants ep
-         WHERE ep.individual_id IN (${placeholders})`
-      )
-      .all(...ownedIndividuals)
-      .map((r) => r.event_id);
-
-    for (const eid of participantEvents) {
-      const ev = db.prepare('SELECT * FROM events WHERE id = ?').get(eid);
-      if (ev && !events.some((e) => e.id === ev.id)) {
-        visibleEvents.push(ev);
-      }
-    }
-  }
-
-  const allEvents = [...events, ...visibleEvents];
-    res.json({ events: allEvents });
+  res.json({ events });
 });
 
 // POST /api/events
 router.post('/', handle((req, res) => {
   const { title, description, eventDate } = req.body;
-  if (!title || !title.trim()) {
-    throw httpError(400, 'title is required');
-  }
-  if (title.trim().length > 200) {
-    throw httpError(400, 'Title too long');
-  }
+
+  const cleanTitle = cleanText(title, { field: 'title', max: 200, required: true });
+  const cleanDescription = cleanText(description, { field: 'description', max: 2000 });
+  const cleanEventDate = cleanDate(eventDate, { field: 'eventDate' });
 
   const result = db
     .prepare('INSERT INTO events (user_id, title, description, event_date, is_active) VALUES (?, ?, ?, ?, 1)')
-    .run(req.user.id, title.trim(), description || null, eventDate || null);
+    .run(req.user.id, cleanTitle, cleanDescription, cleanEventDate);
 
-  const event = db
-    .prepare('SELECT * FROM events WHERE id = ?')
-    .get(result.lastInsertRowid);
-
+  const event = db.prepare('SELECT * FROM events WHERE id = ?').get(result.lastInsertRowid);
   res.status(201).json(event);
 }));
 
 // GET /api/events/:id
 router.get('/:id', (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  const result = getEventWithDetails(db, id, req.user.id);
-  if (!result) {
-    throw httpError(404, 'Event not found');
-  }
+  const id = parseId(req.params.id, 'eventId');
+  const result = getVisibleEvent(id, req.user.id);
+
   if (!result.visible) {
     throw httpError(403, 'Not authorized to view this event');
   }
 
+  // Join the individual so the UI can label each gift without a second request.
+  // The `id DESC` tiebreaker matches /:id/items so both endpoints order
+  // same-timestamp items identically.
   const items = db
-    .prepare('SELECT * FROM items WHERE event_id = ? ORDER BY created_at DESC')
+    .prepare(
+      `SELECT it.*, i.name AS individual_name
+       FROM items it
+       LEFT JOIN individuals i ON i.id = it.individual_id
+       WHERE it.event_id = ?
+       ORDER BY it.created_at DESC, it.id DESC`
+    )
     .all(id);
 
   const filteredItems = filterItemsForViewer(db, req.user.id, items);
 
-  const tokens = db
-    .prepare('SELECT id, token, created_at FROM guest_tokens WHERE event_id = ?')
-    .all(id);
+  // Guest tokens are bearer secrets that grant *write* access to the event, so
+  // they are disclosed to the owner only -- matching the owner-only
+  // /:id/guest-tokens endpoint below. A user who can see this event merely
+  // because they own one of its participants must not be able to read them and
+  // then mint guest writes for someone else's event.
+  const isOwner = result.event.user_id === req.user.id;
+  const tokens = isOwner
+    ? db
+        .prepare('SELECT id, token, created_at, expires_at FROM guest_tokens WHERE event_id = ?')
+        .all(id)
+    : [];
 
   res.json({
     event: result.event,
@@ -122,132 +138,124 @@ router.get('/:id', (req, res) => {
 });
 
 // GET /api/events/:id/guest-tokens
+// Owner only. Admins are deliberately excluded: a guest token grants write
+// access to the event, so an admin should not be able to mint tokens for
+// events they do not own.
 router.get('/:id/guest-tokens', (req, res) => {
-  const id = parseInt(req.params.id, 10);
-
-  const event = db
-    .prepare('SELECT * FROM events WHERE id = ?')
-    .get(id);
-  if (!event) {
-    throw httpError(404, 'Event not found');
-  }
-  if (event.user_id !== req.user.id && !req.user.is_admin) {
-    throw httpError(403, 'Access denied');
-  }
+  const id = parseId(req.params.id, 'eventId');
+  getOwnedEvent(id, req.user.id);
 
   const tokens = db
-    .prepare('SELECT id, token, created_at FROM guest_tokens WHERE event_id = ?')
+    .prepare('SELECT id, token, created_at, expires_at FROM guest_tokens WHERE event_id = ?')
     .all(id);
 
   res.json({ tokens });
 });
 
+// POST /api/events/:id/guest-tokens
+router.post('/:id/guest-tokens', handle((req, res) => {
+  const eventId = parseId(req.params.id, 'eventId');
+  getOwnedEvent(eventId, req.user.id);
+
+  const token = crypto.randomBytes(24).toString('hex');
+  const expiresAt = utcSqlTimestamp(new Date(Date.now() + guestTokenTtlDays * 24 * 60 * 60 * 1000));
+
+  db.prepare('INSERT INTO guest_tokens (event_id, token, expires_at) VALUES (?, ?, ?)')
+    .run(eventId, token, expiresAt);
+
+  res.status(201).json({ token, url: `/g/${token}`, expires_at: expiresAt });
+}));
+
 // PUT /api/events/:id
+// Only fields present in the body are changed, and an explicit null/"" clears
+// the column -- the previous `description || null` made it impossible to clear
+// a description or date.
 router.put('/:id', handle((req, res) => {
-  const id = parseInt(req.params.id, 10);
-  const event = db
-    .prepare('SELECT * FROM events WHERE id = ?')
-    .get(id);
-
-  if (!event) {
-    throw httpError(404, 'Event not found');
-  }
-  if (event.user_id !== req.user.id) {
-    throw httpError(403, 'Not your event');
-  }
-
+  const id = parseId(req.params.id, 'eventId');
+  const event = getOwnedEvent(id, req.user.id);
   const { title, description, eventDate, is_active } = req.body;
+
+  const nextTitle = title === undefined ? event.title : cleanText(title, { field: 'title', max: 200, required: true });
+  const nextDescription = description === undefined ? event.description : cleanText(description, { field: 'description', max: 2000 });
+  const nextDate = eventDate === undefined ? event.event_date : cleanDate(eventDate, { field: 'eventDate' });
+  const nextActive = is_active === undefined ? event.is_active : (is_active ? 1 : 0);
+
   db.prepare('UPDATE events SET title = ?, description = ?, event_date = ?, is_active = ? WHERE id = ?').run(
-    title ? title.trim() : event.title,
-    description || null,
-    eventDate || null,
-    is_active === undefined ? event.is_active : is_active ? 1 : 0,
+    nextTitle,
+    nextDescription,
+    nextDate,
+    nextActive,
     id
   );
 
-  const updated = db
-    .prepare('SELECT * FROM events WHERE id = ?')
-    .get(id);
+  const updated = db.prepare('SELECT * FROM events WHERE id = ?').get(id);
   res.json(updated);
 }));
 
 // DELETE /api/events/:id
+// Children are removed before the parent, inside one transaction. The previous
+// ordering deleted the event first and hit FK violations, so the request failed
+// and left the event half-deleted.
 router.delete('/:id', handle((req, res) => {
-  const id = parseInt(req.params.id, 10);
-  const event = db
-    .prepare('SELECT * FROM events WHERE id = ?')
-    .get(id);
+  const id = parseId(req.params.id, 'eventId');
+  getOwnedEvent(id, req.user.id);
 
-  if (!event) {
-    throw httpError(404, 'Event not found');
-  }
-  if (event.user_id !== req.user.id) {
-    throw httpError(403, 'Not your event');
-  }
-
-  db.prepare('DELETE FROM events WHERE id = ?').run(id);
-  // Cascade: participants, items, guest tokens
-  db.prepare('DELETE FROM event_participants WHERE event_id = ?').run(id);
-  db.prepare('DELETE FROM items WHERE event_id = ?').run(id);
-  db.prepare('DELETE FROM guest_tokens WHERE event_id = ?').run(id);
+  const deleteAll = db.transaction(() => {
+    db.prepare('DELETE FROM event_participants WHERE event_id = ?').run(id);
+    db.prepare('DELETE FROM items WHERE event_id = ?').run(id);
+    db.prepare('DELETE FROM guest_tokens WHERE event_id = ?').run(id);
+    db.prepare('DELETE FROM events WHERE id = ?').run(id);
+  });
+  deleteAll();
 
   res.json({ ok: true });
 }));
 
 // POST /api/events/:id/participants
+// The individual must belong to the caller. Without this check any event owner
+// could attach another user's individual (an IDOR that leaked names and made
+// the victim's gifts visible).
 router.post('/:id/participants', handle((req, res) => {
-  const eventId = parseInt(req.params.id, 10);
-    const { individual_id: individualId } = req.body;
+  const eventId = parseId(req.params.id, 'eventId');
+  const { individual_id: individualId } = req.body;
 
-  if (!individualId) {
-    throw httpError(400, 'individualId is required');
+  if (individualId === undefined || individualId === null || individualId === '') {
+    throw httpError(400, 'individual_id is required');
   }
+  const parsedIndividualId = parseId(individualId, 'individual_id');
 
-  const event = db
-    .prepare('SELECT * FROM events WHERE id = ?')
-    .get(eventId);
-  if (!event) {
-    throw httpError(404, 'Event not found');
-  }
-  if (event.user_id !== req.user.id) {
-    throw httpError(403, 'Not your event');
-  }
+  getOwnedEvent(eventId, req.user.id);
 
   const individual = db
-    .prepare('SELECT * FROM individuals WHERE id = ?')
-    .get(individualId);
+    .prepare('SELECT id, user_id, name FROM individuals WHERE id = ?')
+    .get(parsedIndividualId);
+
   if (!individual) {
     throw httpError(404, 'Individual not found');
   }
+  if (individual.user_id !== req.user.id) {
+    throw httpError(403, 'You can only add your own individuals');
+  }
 
-  // Check if already a participant
   const existing = db
     .prepare('SELECT 1 FROM event_participants WHERE event_id = ? AND individual_id = ?')
-    .get(eventId, individualId);
+    .get(eventId, parsedIndividualId);
   if (existing) {
     throw httpError(409, 'Individual already participating');
   }
 
   db.prepare('INSERT INTO event_participants (event_id, individual_id) VALUES (?, ?)')
-    .run(eventId, individualId);
+    .run(eventId, parsedIndividualId);
 
   res.status(201).json({ ok: true });
 }));
 
 // DELETE /api/events/:id/participants/:individualId
 router.delete('/:id/participants/:individualId', handle((req, res) => {
-  const eventId = parseInt(req.params.id, 10);
-  const individualId = parseInt(req.params.individualId, 10);
+  const eventId = parseId(req.params.id, 'eventId');
+  const individualId = parseId(req.params.individualId, 'individualId');
 
-  const event = db
-    .prepare('SELECT * FROM events WHERE id = ?')
-    .get(eventId);
-  if (!event) {
-    throw httpError(404, 'Event not found');
-  }
-  if (event.user_id !== req.user.id) {
-    throw httpError(403, 'Not your event');
-  }
+  getOwnedEvent(eventId, req.user.id);
 
   const existing = db
     .prepare('SELECT 1 FROM event_participants WHERE event_id = ? AND individual_id = ?')
@@ -262,44 +270,15 @@ router.delete('/:id/participants/:individualId', handle((req, res) => {
   res.json({ ok: true });
 }));
 
-// POST /api/events/:id/guest-tokens
-router.post('/:id/guest-tokens', handle((req, res) => {
-  const eventId = parseInt(req.params.id, 10);
-
-  const event = db
-    .prepare('SELECT * FROM events WHERE id = ?')
-    .get(eventId);
-  if (!event) {
-    throw httpError(404, 'Event not found');
-  }
-  if (event.user_id !== req.user.id) {
-    throw httpError(403, 'Not your event');
-  }
-
-  const token = crypto.randomBytes(24).toString('hex');
-  db.prepare('INSERT INTO guest_tokens (event_id, token) VALUES (?, ?)')
-    .run(eventId, token);
-
-  res.status(201).json({ token, url: `/g/${token}` });
-}));
-
 // DELETE /api/events/:id/guest-tokens/:tokenId
 router.delete('/:id/guest-tokens/:tokenId', handle((req, res) => {
-  const eventId = parseInt(req.params.id, 10);
-  const tokenId = parseInt(req.params.tokenId, 10);
+  const eventId = parseId(req.params.id, 'eventId');
+  const tokenId = parseId(req.params.tokenId, 'tokenId');
 
-  const event = db
-    .prepare('SELECT * FROM events WHERE id = ?')
-    .get(eventId);
-  if (!event) {
-    throw httpError(404, 'Event not found');
-  }
-  if (event.user_id !== req.user.id) {
-    throw httpError(403, 'Not your event');
-  }
+  getOwnedEvent(eventId, req.user.id);
 
   const gt = db
-    .prepare('SELECT * FROM guest_tokens WHERE id = ? AND event_id = ?')
+    .prepare('SELECT id FROM guest_tokens WHERE id = ? AND event_id = ?')
     .get(tokenId, eventId);
   if (!gt) {
     throw httpError(404, 'Guest token not found');

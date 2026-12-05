@@ -12,16 +12,12 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,ico,png,svg,webmanifest}'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/assets\//],
-        runtimeCaching: [
-          {
-            urlPattern: /^\/api\/.*/i,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'api-cache',
-              networkTimeoutSeconds: 10,
-            },
-          },
-        ],
+        // NOTE: deliberately no runtimeCaching for /api. A NetworkFirst handler
+        // here writes authenticated API responses into the service worker's
+        // CacheStorage, which is same-origin readable and outlives logout --
+        // that would persist guest-token secrets and other users' gift data in
+        // a cache the app never clears. Only static app-shell assets are
+        // precached; every /api request must go to the network.
       },
       manifest: {
         name: 'Gift List',

@@ -4,15 +4,19 @@ import api from '../api.js';
 
 function GuestAddPage() {
   const { token } = useParams();
+  const [event, setEvent] = useState(null);
+  const [participants, setParticipants] = useState([]);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [newItem, setNewItem] = useState({ name: '', url: '', quantity: 1 });
+  const [newItem, setNewItem] = useState({ individual_id: '', title: '', url: '', price: '' });
   const [submitting, setSubmitting] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const data = await api.guestGetItems(token);
+      setEvent(data.event);
+      setParticipants(data.participants || []);
       setItems(data.items || []);
     } catch (err) {
       setError(err.message);
@@ -30,8 +34,14 @@ function GuestAddPage() {
     setSubmitting(true);
     setError('');
     try {
-      await api.guestCreateItem(token, newItem);
-      setNewItem({ name: '', url: '', quantity: 1 });
+      const payload = {
+        individual_id: parseInt(newItem.individual_id, 10),
+        title: newItem.title,
+        url: newItem.url || undefined,
+        price: newItem.price ? parseFloat(newItem.price) : undefined,
+      };
+      await api.guestCreateItem(token, payload);
+      setNewItem({ individual_id: '', title: '', url: '', price: '' });
       await load();
     } catch (err) {
       setError(err.message);
@@ -44,10 +54,19 @@ function GuestAddPage() {
     return <div className="loading">Loading…</div>;
   }
 
+  if (error && !event) {
+    return (
+      <div className="container">
+        <div className="alert alert-error">{error}</div>
+      </div>
+    );
+  }
+
   return (
     <div>
       <div className="header">
-        <h1>Guest Gift List</h1>
+        <h1>{event?.title || 'Guest Gift List'}</h1>
+        {event?.event_date && <p>{event.event_date}</p>}
       </div>
       <div className="container">
         {error && <div className="alert alert-error">{error}</div>}
@@ -60,15 +79,15 @@ function GuestAddPage() {
                 <div className="name">
                   {item.url ? (
                     <a href={item.url} target="_blank" rel="noopener noreferrer">
-                      {item.name}
+                      {item.title}
                     </a>
                   ) : (
-                    item.name
+                    item.title
                   )}
-                  {item.is_purchased && <span className="badge badge-purchased">Purchased</span>}
+                  {item.purchased && <span className="badge badge-purchased">Purchased</span>}
                 </div>
                 <div className="meta">
-                  {item.quantity > 1 && `× ${item.quantity}`}
+                  {item.individual_name && <span>for {item.individual_name}</span>}
                   {item.price && ` · $${item.price}`}
                 </div>
               </div>
@@ -81,12 +100,28 @@ function GuestAddPage() {
         <div className="card">
           <form onSubmit={handleSubmit}>
             <div>
-              <label htmlFor="guest-item-name">Gift Name</label>
+              <label htmlFor="guest-item-individual">Gift For</label>
+              <select
+                id="guest-item-individual"
+                value={newItem.individual_id}
+                onChange={(e) => setNewItem({ ...newItem, individual_id: e.target.value })}
+                required
+              >
+                <option value="">Select a person…</option>
+                {participants.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="guest-item-title">Gift Title</label>
               <input
-                id="guest-item-name"
+                id="guest-item-title"
                 type="text"
-                value={newItem.name}
-                onChange={(e) => setNewItem({ ...newItem, name: e.target.value })}
+                value={newItem.title}
+                onChange={(e) => setNewItem({ ...newItem, title: e.target.value })}
                 required
               />
             </div>
@@ -100,15 +135,14 @@ function GuestAddPage() {
               />
             </div>
             <div>
-              <label htmlFor="guest-item-qty">Quantity</label>
+              <label htmlFor="guest-item-price">Price (optional)</label>
               <input
-                id="guest-item-qty"
+                id="guest-item-price"
                 type="number"
-                min="1"
-                value={newItem.quantity}
-                onChange={(e) =>
-                  setNewItem({ ...newItem, quantity: parseInt(e.target.value, 10) || 1 })
-                }
+                step="0.01"
+                min="0"
+                value={newItem.price}
+                onChange={(e) => setNewItem({ ...newItem, price: e.target.value })}
               />
             </div>
             <button type="submit" className="btn btn-primary" disabled={submitting}>

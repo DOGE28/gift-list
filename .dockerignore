@@ -1,0 +1,44 @@
+# ---------------------------------------------------------------------------
+# Build context hygiene.
+#
+# The Dockerfile copies root package.json / package-lock.json and both workspace
+# manifests (server/package.json, web/package.json), so those must NEVER be
+# listed here. Neither may web/ sources, because the web-builder stage runs
+# `vite build` over them.
+#
+# NOTE: patterns are matched against the full path relative to the context
+# root, so a bare `node_modules` only excludes the top-level one. The
+# `**/node_modules` line is what catches nested installs.
+# ---------------------------------------------------------------------------
+
+# Dependencies: always reinstalled from the lockfile inside the image.
+node_modules
+**/node_modules
+
+# Local environment / secrets. Never bake these into an image layer.
+.env
+.env.*
+
+# Live database (mounted at runtime via the ./data volume).
+data
+server/data
+
+# Build output: rebuilt inside the image by the web-builder stage.
+dist
+web/dist
+
+# VCS and docs are not needed to build or run.
+.git
+.gitignore
+*.md
+LICENSE
+
+# Orchestration and local tooling.
+docker-compose.yml
+.vscode
+.idea
+
+# Scratch files.
+*.log
+.DS_Store
+npm-debug.log*

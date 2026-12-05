@@ -2,11 +2,28 @@ services:
   gift-list:
     build: .
     ports:
+      # WARNING: this binds to all interfaces (0.0.0.0), not just localhost.
+      # On a shared or public host, restrict it with "127.0.0.1:8585:8585".
       - "8585:8585"
     environment:
-      - PORT=8585
-      - DATA_DIR=/app/data
-      - WEB_DIST=/app/public
+      # Without this the server starts in development mode and falls back to
+      # the insecure built-in JWT secret instead of failing fast.
+      NODE_ENV: production
+      PORT: 8585
+      DATA_DIR: /app/data
+      WEB_DIST: /app/public
+      # :? makes compose refuse to start rather than boot with a weak secret.
+      # Compose reads the repo-root .env file for these values automatically.
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env or the environment}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      GUEST_TOKEN_TTL_DAYS: ${GUEST_TOKEN_TTL_DAYS:-30}
     volumes:
       - ./data:/app/data
     restart: unless-stopped
+    # The Node process needs no capabilities and must not gain any.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

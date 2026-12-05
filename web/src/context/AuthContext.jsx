@@ -34,8 +34,8 @@ export function AuthProvider({ children }) {
     return data;
   }, []);
 
-  const changeCredentials = useCallback(async (email, password) => {
-    const data = await api.changeCredentials({ email, password });
+  const changeCredentials = useCallback(async (currentPassword, email, password) => {
+    const data = await api.changeCredentials({ currentPassword, email, password });
     setUser(data.user);
     return data;
   }, []);
