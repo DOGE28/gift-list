@@ -19,7 +19,12 @@ function EventDetailPage() {
   const [newParticipant, setNewParticipant] = useState({ individual_id: '' });
   const [newToken, setNewToken] = useState(null);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // The participant awaiting confirmation of removal, plus a flag for the
+  // in-flight request so the dialog's buttons can be disabled while it runs.
+  const [removing, setRemoving] = useState(null);
+  const [removingInProgress, setRemovingInProgress] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -45,6 +50,66 @@ function EventDetailPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // GET /api/events/:id returns the full event row, so the ownership check can
+  // be done client-side. It is needed because the participant-removal endpoint
+  // is owner-only, while this page is also reachable by someone who can merely
+  // view the event because one of its participants belongs to them.
+  const isOwner = Boolean(event) && event.user_id === user?.id;
+
+  // Items for one participant, counted from the already-loaded list so the
+  // confirmation dialog can say what is at stake before the request runs.
+  function itemsForParticipant(participant) {
+    return items.filter((item) => item.individual_id === participant.individual_id);
+  }
+
+  // True when the participant is one of the viewer's own individuals. The
+  // server's filterItemsForViewer hides *purchased* items belonging to the
+  // viewer's own individuals, so for those the client-side count can
+  // undercount what the removal will actually delete -- the dialog therefore
+  // falls back to unnumbered wording rather than stating a wrong figure.
+  function isOwnIndividual(participant) {
+    return individuals.some((ind) => ind.id === participant.individual_id);
+  }
+
+  function removalWarning() {
+    if (!removing) return '';
+    const count = itemsForParticipant(removing).length;
+    if (isOwnIndividual(removing)) {
+      return 'Their gift items assigned in this event will be deleted as well.';
+    }
+    if (count === 0) {
+      return 'They have no gift items in this event.';
+    }
+    return `Their ${count} gift item${count === 1 ? '' : 's'} in this event will be deleted as well.`;
+  }
+
+  async function confirmRemoveParticipant() {
+    if (!removing || removingInProgress) return;
+    setRemovingInProgress(true);
+    setError('');
+    setNotice('');
+    const name = removing.name;
+    try {
+      // The server deletes the participant and their items in one transaction
+      // and reports the number of items that went with them; that count is
+      // authoritative, so it is what gets shown once the removal succeeds.
+      const data = await api.removeParticipant(eventId, removing.individual_id);
+      const removed = data?.removedItems ?? 0;
+      setNotice(
+        removed > 0
+          ? `Removed ${name} and deleted ${removed} gift item${removed === 1 ? '' : 's'}.`
+          : `Removed ${name} from the event.`
+      );
+      setRemoving(null);
+      await load();
+    } catch (err) {
+      setError(err.message);
+      setRemoving(null);
+    } finally {
+      setRemovingInProgress(false);
+    }
+  }
 
   async function handleCreateItem(e) {
     e.preventDefault();
@@ -151,6 +216,7 @@ function EventDetailPage() {
 
       <div className="container">
         {error && <div className="alert alert-error">{error}</div>}
+        {notice && <div className="alert alert-success">{notice}</div>}
 
         <div className="card">
           <h2>{event.title}</h2>
@@ -198,6 +264,20 @@ function EventDetailPage() {
             // only -- there is no notes field to render here.
             <div key={p.individual_id} className="card">
               <h3>{p.name}</h3>
+              {isOwner && (
+                <div className="card-actions">
+                  <button
+                    className="btn btn-danger btn-sm"
+                    onClick={() => {
+                      setError('');
+                      setNotice('');
+                      setRemoving(p);
+                    }}
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
             </div>
           ))}
           {participants.length === 0 && (
@@ -401,6 +481,39 @@ function EventDetailPage() {
             >
               Close
             </button>
+          </div>
+        )}
+
+        {removing && (
+          <div
+            className="modal-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="remove-participant-title"
+          >
+            <div className="modal">
+              <h3 id="remove-participant-title">Remove {removing.name}?</h3>
+              <p>{removalWarning()}</p>
+              <p>This cannot be undone.</p>
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={removingInProgress}
+                  onClick={() => setRemoving(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  disabled={removingInProgress}
+                  onClick={confirmRemoveParticipant}
+                >
+                  {removingInProgress ? 'Removing…' : 'Remove'}
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>

@@ -50,7 +50,9 @@ export const api = {
   updateEvent: (id, data) => request(`/events/${id}`, { method: 'PUT', body: data }),
   deleteEvent: (id) => request(`/events/${id}`, { method: 'DELETE' }),
   addParticipant: (id, data) => request(`/events/${id}/participants`, { method: 'POST', body: data }),
-  removeParticipant: (id, userId) => request(`/events/${id}/participants/${userId}`, { method: 'DELETE' }),
+  // The path segment is an individual id (matching POST /:id/participants,
+  // which takes `individual_id`) -- not a user id.
+  removeParticipant: (id, individualId) => request(`/events/${id}/participants/${individualId}`, { method: 'DELETE' }),
   getGuestTokens: (id) => request(`/events/${id}/guest-tokens`),
   createGuestToken: (id, data) => request(`/events/${id}/guest-tokens`, { method: 'POST', body: data }),
   revokeGuestToken: (id, tokenId) => request(`/events/${id}/guest-tokens/${tokenId}`, { method: 'DELETE' }),
