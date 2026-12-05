@@ -251,6 +251,16 @@ router.post('/:id/participants', handle((req, res) => {
 }));
 
 // DELETE /api/events/:id/participants/:individualId
+// Removing a participant also removes their gift items, in one transaction.
+//
+// items.individual_id has no ON DELETE clause, so deleting only the
+// event_participants row leaves the items behind pointing at someone who is no
+// longer on the list. Because both the authed and guest item reads filter on
+// event_id alone, those orphans stay visible -- still labelled with the
+// removed person's name -- and silently reappear if the person is re-added.
+// Cascading keeps `participants` and `items` consistent, which matches the
+// event-level DELETE above that already tears down participants, items and
+// guest tokens together.
 router.delete('/:id/participants/:individualId', handle((req, res) => {
   const eventId = parseId(req.params.id, 'eventId');
   const individualId = parseId(req.params.individualId, 'individualId');
@@ -264,10 +274,18 @@ router.delete('/:id/participants/:individualId', handle((req, res) => {
     throw httpError(404, 'Participant not found');
   }
 
-  db.prepare('DELETE FROM event_participants WHERE event_id = ? AND individual_id = ?')
-    .run(eventId, individualId);
+  // `removedItems` is returned so the caller can tell the user what went with
+  // the participant instead of deleting their gifts silently.
+  const removedItems = db.transaction(() => {
+    const { changes } = db
+      .prepare('DELETE FROM items WHERE event_id = ? AND individual_id = ?')
+      .run(eventId, individualId);
+    db.prepare('DELETE FROM event_participants WHERE event_id = ? AND individual_id = ?')
+      .run(eventId, individualId);
+    return changes;
+  })();
 
-  res.json({ ok: true });
+  res.json({ ok: true, removedItems });
 }));
 
 // DELETE /api/events/:id/guest-tokens/:tokenId

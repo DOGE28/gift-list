@@ -112,12 +112,13 @@ router.put('/:id', handle((req, res) => {
  *   - event_participants keeps the individual on one or more events, and
  *   - items.individual_id points at their gift items.
  *
- * The items check is not redundant. Removing someone from an event deletes only
- * the event_participants row (see routes/events.js) and leaves their items
- * behind, so an individual can belong to zero events and still own items. With
- * no ON DELETE clause on items.individual_id, letting the delete through would
- * surface a raw SQLITE_CONSTRAINT_FOREIGNKEY as a 500.
- */
+ * The items check is not redundant. Removing someone from an event cascades
+  * their items (see routes/events.js), but an individual can still own items
+  * for events they are not a participant of, and items added by a guest carry
+  * an individual_id without a matching participant row. With no ON DELETE
+  * clause on items.individual_id, letting the delete through would surface a
+  * raw SQLITE_CONSTRAINT_FOREIGNKEY as a 500.
+  */
 router.delete('/:id', handle((req, res) => {
   const id = parseId(req.params.id, 'id');
   getOwnedIndividual(id, req.user.id);
