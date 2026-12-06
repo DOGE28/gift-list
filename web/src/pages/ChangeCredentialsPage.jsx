@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 
 function validatePassword(password) {
   if (password.length < 8) return 'Password must be at least 8 characters.';
@@ -55,13 +56,18 @@ function ChangeCredentialsPage() {
 
   return (
     <div className="auth-container">
+      <div className="auth-toggle">
+        <ThemeToggle />
+      </div>
       <div className="card auth-card">
         <h2>Change Credentials</h2>
-        <p style={{ marginBottom: '1rem', color: 'var(--text-muted, #888)' }}>
+        {/* `mt-4` is not decoration: `.hint` zeroes the margin shorthand, and
+            the browser's default 1em top margin is what set the heading gap. */}
+        <p className="hint mt-4 mb-4">
           You are using the default admin account. Please set a new email and a strong password
           before continuing.
         </p>
-        {error && <div className="alert alert-error">{error}</div>}
+        {error && <div className="alert alert-error" role="alert">{error}</div>}
         <form onSubmit={handleSubmit}>
           <div>
             <label htmlFor="currentPassword">Current Password</label>
@@ -95,7 +101,7 @@ function ChangeCredentialsPage() {
               required
               minLength={8}
             />
-            <small style={{ display: 'block', marginTop: '0.25rem', color: 'var(--text-muted, #888)' }}>
+            <small className="hint mt-1">
               At least 8 characters, with a number, a capital letter, and a special character.
             </small>
           </div>

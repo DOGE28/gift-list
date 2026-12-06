@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 
 function LoginPage() {
   const { login, register, user, loading } = useAuth();
@@ -39,9 +40,12 @@ function LoginPage() {
 
   return (
     <div className="auth-container">
+      <div className="auth-toggle">
+        <ThemeToggle />
+      </div>
       <div className="card auth-card">
         <h2>{mode === 'login' ? 'Sign In' : 'Create Account'}</h2>
-        {error && <div className="alert alert-error">{error}</div>}
+        {error && <div className="alert alert-error" role="alert">{error}</div>}
         <form onSubmit={handleSubmit}>
           {mode === 'register' && (
             <div>
@@ -80,7 +84,7 @@ function LoginPage() {
             {submitting ? 'Please wait…' : mode === 'login' ? 'Sign In' : 'Create Account'}
           </button>
         </form>
-        <p style={{ textAlign: 'center', marginTop: '0.75rem' }}>
+        <p className="text-center mt-3">
           {mode === 'login' ? (
             <>
               No account?{' '}
@@ -90,7 +94,7 @@ function LoginPage() {
                   setMode('register');
                   setError('');
                 }}
-                style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer' }}
+                className="link-btn"
               >
                 Create one
               </button>
@@ -104,7 +108,7 @@ function LoginPage() {
                   setMode('login');
                   setError('');
                 }}
-                style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer' }}
+                className="link-btn"
               >
                 Sign in
               </button>

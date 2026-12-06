@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import ThemeToggle from '../components/ThemeToggle.jsx';
+import Modal from '../components/Modal.jsx';
 import api from '../api.js';
 
 function DashboardPage() {
@@ -84,11 +86,12 @@ function DashboardPage() {
           <button className="btn btn-danger" onClick={logout}>
             Sign Out
           </button>
+          <ThemeToggle />
         </div>
       </div>
 
       <div className="container">
-        {error && <div className="alert alert-error">{error}</div>}
+        {error && <div className="alert alert-error" role="alert">{error}</div>}
 
         <h2>My Events</h2>
         <div className="grid">
@@ -116,7 +119,7 @@ function DashboardPage() {
               <h3>{ind.name}</h3>
               {ind.notes && <p>{ind.notes}</p>}
               <div className="meta">
-                Owner: {ind.user_id === user.id ? 'You' : 'Other'}
+                Owner: {ind.user_id === user?.id ? 'You' : 'Other'}
               </div>
             </div>
           ))}
@@ -126,8 +129,7 @@ function DashboardPage() {
         </div>
 
         {showEventModal && (
-          <div className="card">
-            <h3>Create Event</h3>
+          <Modal title="Create Event" onClose={() => setShowEventModal(false)}>
             <form onSubmit={handleCreateEvent}>
               <div>
                 <label htmlFor="event-title">Title</label>
@@ -158,7 +160,7 @@ function DashboardPage() {
                   required
                 />
               </div>
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <div className="form-actions">
                 <button type="submit" className="btn btn-primary" disabled={submitting}>
                   Create
                 </button>
@@ -171,12 +173,11 @@ function DashboardPage() {
                 </button>
               </div>
             </form>
-          </div>
+          </Modal>
         )}
 
         {showIndividualModal && (
-          <div className="card">
-            <h3>Create Individual</h3>
+          <Modal title="Create Individual" onClose={() => setShowIndividualModal(false)}>
             <form onSubmit={handleCreateIndividual}>
               <div>
                 <label htmlFor="ind-name">Name</label>
@@ -196,7 +197,7 @@ function DashboardPage() {
                   onChange={(e) => setNewIndividual({ ...newIndividual, notes: e.target.value })}
                 />
               </div>
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <div className="form-actions">
                 <button type="submit" className="btn btn-primary" disabled={submitting}>
                   Create
                 </button>
@@ -209,7 +210,7 @@ function DashboardPage() {
                 </button>
               </div>
             </form>
-          </div>
+          </Modal>
         )}
       </div>
     </div>

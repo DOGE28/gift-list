@@ -28,10 +28,12 @@ function App() {
           </ProtectedRoute>
         }
       />
+      {/* This route is the destination for a flagged account, so the
+          mustChangePassword redirect has to be switched off here. */}
       <Route
         path="/change-credentials"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute allowPasswordChange>
             <ChangeCredentialsPage />
           </ProtectedRoute>
         }

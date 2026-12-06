@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 import api from '../api.js';
 
 function GuestAddPage() {
@@ -57,7 +58,7 @@ function GuestAddPage() {
   if (error && !event) {
     return (
       <div className="container">
-        <div className="alert alert-error">{error}</div>
+        <div className="alert alert-error" role="alert">{error}</div>
       </div>
     );
   }
@@ -65,11 +66,16 @@ function GuestAddPage() {
   return (
     <div>
       <div className="header">
-        <h1>{event?.title || 'Guest Gift List'}</h1>
-        {event?.event_date && <p>{event.event_date}</p>}
+        <div className="header-title">
+          <h1>{event?.title || 'Guest Gift List'}</h1>
+          {event?.event_date && <p>{event.event_date}</p>}
+        </div>
+        <div className="actions">
+          <ThemeToggle />
+        </div>
       </div>
       <div className="container">
-        {error && <div className="alert alert-error">{error}</div>}
+        {error && <div className="alert alert-error" role="alert">{error}</div>}
 
         <h3>Current Gifts</h3>
         <ul className="item-list">
@@ -88,7 +94,10 @@ function GuestAddPage() {
                 </div>
                 <div className="meta">
                   {item.individual_name && <span>for {item.individual_name}</span>}
-                  {item.price && ` · $${item.price}`}
+                  {/* `!= null` rather than truthiness: cleanPrice() stores null for
+                      "no price" but a real 0, and `{0 && ...}` would render a
+                      bare "0". Matches EventDetailPage. */}
+                  {item.price != null && ` · $${item.price}`}
                 </div>
               </div>
             </li>

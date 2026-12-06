@@ -7,8 +7,11 @@
     <meta name="description" content="A secure gift-request PWA for events and individuals." />
     <link rel="icon" href="/icons/icon-192.png" type="image/png" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
-    <link rel="manifest" href="/manifest.webmanifest" />
     <title>Gift List</title>
+    <!-- Applies the saved colour scheme before first paint. Must be a classic
+         (non-module) same-origin script: the CSP allows `script-src 'self'`
+         but not inline scripts. -->
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>
