@@ -68,24 +68,35 @@ function makeChunk(type, data) {
   return Buffer.concat([length, typeBuffer, data, crcBuffer]);
 }
 
+/**
+ * CRC-32 lookup table (IEEE 802.3 / zlib polynomial, reflected), built once.
+ * A table-driven loop is far cheaper than the bit-by-bit form and, unlike a
+ * hand-rolled bit loop, cannot silently lose the high bits to JS's signed
+ * 32-bit shift operators.
+ */
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) {
+      c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    }
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+/**
+ * CRC-32 of `buffer` as the PNG spec requires: init 0xffffffff, reflected
+ * algorithm, final XOR 0xffffffff, computed over the chunk type plus the chunk
+ * data. PNG stores the result big-endian.
+ */
 function crc32(buffer) {
   let crc = 0xffffffff;
   for (let i = 0; i < buffer.length; i++) {
-    crc ^= buffer[i];
-    crc = (crc + ((crc << 1) & 0x00000000)) ^ (crc >>> 0);
-    // Standard CRC32
-    crc = crc32Step(crc, buffer[i]);
+    crc = (crc >>> 8) ^ CRC_TABLE[(crc ^ buffer[i]) & 0xff];
   }
   return (crc ^ 0xffffffff) >>> 0;
-}
-
-function crc32Step(crc, byte) {
-  for (let i = 0; i < 8; i++) {
-    const bit = crc & 1;
-    crc >>= 1;
-    if (bit) crc ^= 0xedb88320;
-  }
-  return crc;
 }
 
 // Draw a simple "gift box" pattern: background + a lighter square in center
