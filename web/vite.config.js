@@ -7,9 +7,17 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['**/*.{js,css,ico,png,svg,webmanifest}'],
+      // NOTE: no `includeAssets` and no `includeManifestIcons`. Both glob
+      // publicDir into workbox.additionalManifestEntries, and globPatterns below
+      // independently globs the dist output -- which already contains every file
+      // copied out of public/. Using them listed each public/ asset twice in the
+      // precache manifest. globPatterns alone covers everything.
+      includeManifestIcons: false,
       workbox: {
-        globPatterns: ['**/*.{js,css,ico,png,svg,webmanifest}'],
+        // `webmanifest` is intentionally absent: manifest.webmanifest is added to
+        // the precache by the `manifest` option below, so globbing for it too
+        // listed it twice.
+        globPatterns: ['**/*.{js,css,ico,png,svg}'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/assets\//],
         // NOTE: deliberately no runtimeCaching for /api. A NetworkFirst handler
