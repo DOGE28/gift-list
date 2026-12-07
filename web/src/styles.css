@@ -509,24 +509,38 @@ body.modal-open {
   max-width: 400px;
 }
 
-/* The auth screens have no .header bar, so the brand carries the page <h1> and
-   the current mode ("Sign In" / "Create Account") sits beneath it as the
-   subtitle — the same shape as .header-title on the event pages. */
+/* Build version, pinned to the bottom of the viewport rather than placed after
+   the card in flow. .auth-container centres its children with justify-content,
+   so an in-flow child would push the card up by half this element's height and
+   shift the logo-to-fields alignment above. Absolute keeps the card exactly
+   where it is. */
+.auth-version {
+  position: absolute;
+  bottom: var(--space-3);
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+/* The auth screens have no .header bar, so the brand carries the page <h1>.
+   The mode subtitle ("Sign In" / "Create Account") that used to sit beneath it
+   is gone: the submit button and the toggle below the card already say which
+   mode is active. This margin now carries the whole logo-to-fields distance -
+   it used to be --space-4 (16px) measured below a 21.8px subtitle line box,
+   which is what put 37.8px between the logo and the first field. 2.375rem
+   holds that same gap without the subtitle supplying part of it. */
 .auth-brand {
   text-align: center;
-  margin-bottom: var(--space-4);
+  margin-bottom: 2.375rem;
 }
 
 .auth-brand h1 {
   font-size: var(--text-lg);
   margin: 0;
   font-weight: 600;
-}
-
-.auth-brand p {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--text-secondary);
 }
 
 /* Login and register fields read as one horizontal unit: the label sits in a

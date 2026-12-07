@@ -1,8 +1,25 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// Version shown on the login page. Read from this workspace's own manifest and
+// inlined through `define` below; importing the JSON into a module would drag
+// the entire dependency list into the bundle to read one field.
+//
+// NOTE: root, web and server package.json all still carry the npm default
+// 1.0.0, so this reads as a placeholder until versioning starts. Bump
+// web/package.json to change what the login page shows. A git SHA would be
+// more informative but .git is excluded from the build context (.dockerignore),
+// so it is not available to the image build as things stand.
+const { version } = JSON.parse(
+  readFileSync(new URL('./package.json', import.meta.url), 'utf8')
+);
+
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(version),
+  },
   plugins: [
     react(),
     VitePWA({
