@@ -3,17 +3,22 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// Version shown on the login page. Read from this workspace's own manifest and
-// inlined through `define` below; importing the JSON into a module would drag
-// the entire dependency list into the bundle to read one field.
+// Version shown on the login page, inlined through `define` below. Read with
+// fs rather than `import pkg from '../package.json'`, because a JSON import
+// would drag the entire manifest into the bundle to read one field.
 //
-// NOTE: root, web and server package.json all still carry the npm default
-// 1.0.0, so this reads as a placeholder until versioning starts. Bump
-// web/package.json to change what the login page shows. A git SHA would be
-// more informative but .git is excluded from the build context (.dockerignore),
-// so it is not available to the image build as things stand.
+// The ROOT manifest is the single source of truth: one image ships both the API
+// and the frontend, so a single version describes the whole app and there is
+// only one number to bump. The two workspace manifests are kept at the same
+// number for consistency, but they are private and never published, so nothing
+// reads their versions.
+//
+// Semver from here on: MAJOR for incompatible changes, MINOR for additive
+// features, PATCH for fixes. A git SHA would be more informative still, but
+// .git is excluded from the build context (.dockerignore), so it is not
+// available to the image build.
 const { version } = JSON.parse(
-  readFileSync(new URL('./package.json', import.meta.url), 'utf8')
+  readFileSync(new URL('../package.json', import.meta.url), 'utf8')
 );
 
 export default defineConfig({
