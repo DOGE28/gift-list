@@ -51,7 +51,7 @@ function LoginPage() {
         {error && <div className="alert alert-error" role="alert">{error}</div>}
         <form onSubmit={handleSubmit} className="auth-form">
           {mode === 'register' && (
-            <div>
+            <div className="auth-field">
               <label htmlFor="displayName">Display Name</label>
               <input
                 id="displayName"
@@ -64,7 +64,7 @@ function LoginPage() {
               />
             </div>
           )}
-          <div>
+          <div className="auth-field">
             <label htmlFor="email">Email</label>
             <input
               id="email"
@@ -76,7 +76,7 @@ function LoginPage() {
               required
             />
           </div>
-          <div>
+          <div className="auth-field">
             <label htmlFor="password">Password</label>
             <input
               id="password"
