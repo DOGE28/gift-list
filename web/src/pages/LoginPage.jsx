@@ -44,7 +44,10 @@ function LoginPage() {
         <ThemeToggle />
       </div>
       <div className="card auth-card">
-        <h1>{mode === 'login' ? 'Sign In' : 'Create Account'}</h1>
+        <div className="auth-brand">
+          <h1>Unwrapp</h1>
+          <p>{mode === 'login' ? 'Sign In' : 'Create Account'}</p>
+        </div>
         {error && <div className="alert alert-error" role="alert">{error}</div>}
         <form onSubmit={handleSubmit}>
           {mode === 'register' && (

@@ -509,10 +509,24 @@ body.modal-open {
   max-width: 400px;
 }
 
-.auth-card h1 {
+/* The auth screens have no .header bar, so the brand carries the page <h1> and
+   the current mode ("Sign In" / "Create Account") sits beneath it as the
+   subtitle — the same shape as .header-title on the event pages. */
+.auth-brand {
   text-align: center;
-  margin: 0 0 var(--space-4);
-  font-size: var(--text-md);
+  margin-bottom: var(--space-4);
+}
+
+.auth-brand h1 {
+  font-size: var(--text-lg);
+  margin: 0;
+  font-weight: 600;
+}
+
+.auth-brand p {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
 }
 
 .auth-switch {

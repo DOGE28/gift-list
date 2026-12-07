@@ -3,6 +3,7 @@ dist/
 build/
 data/
 *.log
+.playwright-mcp/
 .DS_Store
 .env
 .env.*
