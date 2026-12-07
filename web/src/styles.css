@@ -543,6 +543,8 @@ body.modal-open {
      of the logo they are meant to sit under. */
   --auth-label: 6rem;
   --auth-gap: var(--space-3);
+  /* Optical nudge, see .auth-field. Negative moves the rows left. */
+  --auth-nudge: -10px;
   /* label + gap + input, so the row is exactly as wide as its contents */
   max-width: 19rem;
   margin-inline: auto;
@@ -554,6 +556,12 @@ body.modal-open {
   display: flex;
   align-items: center;
   gap: var(--auth-gap);
+  /* The row's box is centred, but its label column is wider than most labels
+     and the text is right-aligned, so the visible ink sits right of the box
+     centre - right of the logo above it. Nudge the rows left to compensate.
+     A transform rather than a margin: it shifts the row without widening it,
+     which would otherwise stretch the input inside it. */
+  transform: translateX(var(--auth-nudge));
 }
 
 .auth-form label {
