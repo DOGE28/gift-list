@@ -1,4 +1,4 @@
-# Gift List PWA
+# Unwrapp PWA
 
 A secure gift-request progressive web app with events, individuals, guest token links, and scraped product metadata.
 

@@ -235,6 +235,8 @@ form {
 }
 
 label {
+  display: block;
+  margin-bottom: var(--space-1);
   font-size: 0.9rem;
   color: var(--text-secondary);
 }
@@ -507,9 +509,10 @@ body.modal-open {
   max-width: 400px;
 }
 
-.auth-card h2 {
+.auth-card h1 {
   text-align: center;
-  margin-bottom: var(--space-4);
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-md);
 }
 
 .auth-switch {

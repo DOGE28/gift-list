@@ -167,6 +167,6 @@ app.use((err, req, res, next) => {
 // --- Start server ---
 // port is already imported from config.js
 app.listen(port, () => {
-  console.log(`Gift List server listening on port ${port}`);
+  console.log(`Unwrapp server listening on port ${port}`);
   console.log(`Web assets: ${webDist}`);
 });

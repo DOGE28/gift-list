@@ -75,7 +75,7 @@ function DashboardPage() {
   return (
     <div>
       <div className="header">
-        <h1>Gift List</h1>
+        <h1>Unwrapp</h1>
         <div className="actions">
           <button className="btn btn-secondary" onClick={() => setShowEventModal(true)}>
             + Event

@@ -44,7 +44,7 @@ function LoginPage() {
         <ThemeToggle />
       </div>
       <div className="card auth-card">
-        <h2>{mode === 'login' ? 'Sign In' : 'Create Account'}</h2>
+        <h1>{mode === 'login' ? 'Sign In' : 'Create Account'}</h1>
         {error && <div className="alert alert-error" role="alert">{error}</div>}
         <form onSubmit={handleSubmit}>
           {mode === 'register' && (
@@ -52,7 +52,9 @@ function LoginPage() {
               <label htmlFor="displayName">Display Name</label>
               <input
                 id="displayName"
+                name="displayName"
                 type="text"
+                autoComplete="name"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 required
@@ -63,7 +65,9 @@ function LoginPage() {
             <label htmlFor="email">Email</label>
             <input
               id="email"
+              name="email"
               type="email"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -73,7 +77,9 @@ function LoginPage() {
             <label htmlFor="password">Password</label>
             <input
               id="password"
+              name="password"
               type="password"
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required

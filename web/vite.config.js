@@ -28,8 +28,8 @@ export default defineConfig({
         // precached; every /api request must go to the network.
       },
       manifest: {
-        name: 'Gift List',
-        short_name: 'GiftList',
+        name: 'Unwrapp',
+        short_name: 'Unwrapp',
         description: 'A secure gift-request PWA for events and individuals.',
         theme_color: '#1a1a2e',
         background_color: '#16213e',
