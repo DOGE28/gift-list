@@ -538,10 +538,13 @@ body.modal-open {
    but its rows also hold a <small class="hint"> that a flex row would line up
    beside the input rather than underneath it. */
 .auth-form {
-  /* Wide enough for "Display Name", the longest label in either mode. */
-  --auth-label: 7rem;
+  /* 6rem fits "Display Name" (90px), the longest label in either mode. Any
+     wider and the empty space left of shorter labels pushes the fields right
+     of the logo they are meant to sit under. */
+  --auth-label: 6rem;
   --auth-gap: var(--space-3);
-  max-width: 20rem;
+  /* label + gap + input, so the row is exactly as wide as its contents */
+  max-width: 19rem;
   margin-inline: auto;
 }
 
@@ -565,9 +568,10 @@ body.modal-open {
 }
 
 .auth-form > button[type='submit'] {
-  align-self: flex-start;
+  /* Centred on the card like the logo above it, not aligned to the inputs -
+     a left-hand label necessarily offsets the input it belongs to. */
+  align-self: center;
   width: calc(100% - var(--auth-label) - var(--auth-gap));
-  margin-left: calc(var(--auth-label) + var(--auth-gap));
 }
 
 .auth-switch {
