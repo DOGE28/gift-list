@@ -544,7 +544,7 @@ body.modal-open {
   --auth-label: 6rem;
   --auth-gap: var(--space-3);
   /* Optical nudge, see .auth-field. Negative moves the rows left. */
-  --auth-nudge: -10px;
+  --auth-nudge: -30px;
   /* label + gap + input, so the row is exactly as wide as its contents */
   max-width: 19rem;
   margin-inline: auto;
