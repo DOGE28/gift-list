@@ -49,7 +49,7 @@ function LoginPage() {
           <p>{mode === 'login' ? 'Sign In' : 'Create Account'}</p>
         </div>
         {error && <div className="alert alert-error" role="alert">{error}</div>}
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} className="auth-form">
           {mode === 'register' && (
             <div>
               <label htmlFor="displayName">Display Name</label>
