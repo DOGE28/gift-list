@@ -543,8 +543,14 @@ body.modal-open {
      of the logo they are meant to sit under. */
   --auth-label: 6rem;
   --auth-gap: var(--space-3);
-  /* Optical nudge, see .auth-field. Negative moves the rows left. */
-  --auth-nudge: -30px;
+  /* Optical nudge, see .auth-field. Negative moves the rows left.
+
+     -54px lands the inputs' right edge on the centred button's right edge,
+     which is 24px further left than the -30px that centred Email on the
+     logo. The two goals conflict: the inputs end 24px right of the button's
+     edge because they start after the label column, so closing that gap
+     moves the rows off the logo. -24px sits between the two. */
+  --auth-nudge: -54px;
   /* label + gap + input, so the row is exactly as wide as its contents */
   max-width: 19rem;
   margin-inline: auto;
