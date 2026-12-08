@@ -19,6 +19,24 @@ tag the commit `v<version>`.
 
 ## [Unreleased]
 
+### Changed
+
+- The event detail page lists each participant's gifts under that participant
+  in a collapsible disclosure, instead of one flat list that repeated
+  "For <name>" on every row. The summary shows the participant's name, a
+  count of their gifts, and a chevron that rotates with the open state; the
+  "Remove" action now sits inside the expanded panel.
+
+### Fixed
+
+- A stray "0" rendered after an item's title when the item had not been
+  purchased: `purchased` is an INTEGER column, so the badge's `purchased &&`
+  guard yielded the raw 0. The check is now wrapped in `Boolean()`, on both
+  the event detail page and the guest add page.
+- Gift items whose individual is not a participant of the event - rows
+  written before the server-side guards existed - now collect in an
+  "Other gifts" section instead of vanishing from the page.
+
 ## [0.0.1] - 2026-12-07
 
 The first versioned release. The project had no changelog before this tag, so

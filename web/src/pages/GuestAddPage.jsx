@@ -90,7 +90,12 @@ function GuestAddPage() {
                   ) : (
                     item.title
                   )}
-                  {item.purchased && <span className="badge badge-purchased">Purchased</span>}
+                  {/* Boolean() for the same reason as the price guard below:
+                      `purchased` is an INTEGER column, so a bare `0 && <span/>`
+                      renders a stray "0" after the title. */}
+                  {Boolean(item.purchased) && (
+                    <span className="badge badge-purchased">Purchased</span>
+                  )}
                 </div>
                 <div className="meta">
                   {item.individual_name && <span>for {item.individual_name}</span>}

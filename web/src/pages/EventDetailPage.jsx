@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
@@ -65,6 +65,34 @@ function EventDetailPage() {
   // view the event because one of its participants belongs to them.
   const isOwner = Boolean(event) && event.user_id === user?.id;
 
+  // Group the loaded items under the participant they are assigned to, so each
+  // person's gifts sit nested beneath their own row instead of in a flat list
+  // that has to repeat "For <name>" on every line to make the owner clear.
+  //
+  // Both write paths already guarantee the grouping is total: POST
+  // /api/events/:id/items and the guest item route each reject an individual
+  // who is not a participant of the event, and removing a participant
+  // cascades to their items. `unfiled` is the safety net for anything that
+  // slips through anyway -- rows written before those guards existed, say.
+  // Without it such a gift would simply vanish from the page rather than
+  // remain somewhere the user can still see and act on.
+  const { groups, unfiled } = useMemo(() => {
+    const byParticipant = new Map(participants.map((p) => [p.individual_id, []]));
+    const loose = [];
+    for (const item of items) {
+      const bucket = byParticipant.get(item.individual_id);
+      if (bucket) bucket.push(item);
+      else loose.push(item);
+    }
+    return {
+      groups: participants.map((p) => ({
+        ...p,
+        items: byParticipant.get(p.individual_id),
+      })),
+      unfiled: loose,
+    };
+  }, [participants, items]);
+
   // Items for one participant, counted from the already-loaded list so the
   // confirmation dialog can say what is at stake before the request runs.
   function itemsForParticipant(participant) {
@@ -92,6 +120,62 @@ function EventDetailPage() {
     if (item.added_by_user_id === user?.id) return true;
     if (isOwner) return true;
     return isOwnIndividual(item);
+  }
+
+  // One gift row, shared by the per-participant disclosures and by the
+  // unfiled bucket below so the two can never drift in what they show or in
+  // which controls they offer.
+  //
+  // `showRecipient` is set only for the unfiled bucket, where there is no
+  // participant heading to imply who the gift is for; inside a disclosure it
+  // would just repeat the name the row is already filed under.
+  function renderItem(item, { showRecipient = false } = {}) {
+    return (
+      <li key={item.id}>
+        <div className="item-info">
+          <div className="name">
+            {item.url ? (
+              <a href={item.url} target="_blank" rel="noopener noreferrer">
+                {item.title}
+              </a>
+            ) : (
+              item.title
+            )}
+            {/* Boolean() matters here: `purchased` is an INTEGER column, and a
+                bare `0 && <span/>` is falsy *and* renderable, so the raw 0 used
+                to paint a stray "0" straight after the title. */}
+            {Boolean(item.purchased) && (
+              <span className="badge badge-purchased">Purchased</span>
+            )}
+            {/* TEXT, so null-or-token: cannot hit the trap above. */}
+            {item.added_by_guest_token && (
+              <span className="badge badge-guest">Guest</span>
+            )}
+          </div>
+          <div className="meta">
+            {/* `!= null` rather than truthiness so a $0 price still renders. */}
+            {item.price != null && ` · $${item.price}`}
+            {showRecipient && item.individual_name && ` · For ${item.individual_name}`}
+          </div>
+        </div>
+        {canModifyItem(item) && (
+          <div className="item-actions">
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={() => handleTogglePurchased(item)}
+            >
+              {item.purchased ? 'Unmark' : 'Mark Purchased'}
+            </button>
+            <button
+              className="btn btn-danger btn-sm"
+              onClick={() => handleDeleteItem(item.id)}
+            >
+              Delete
+            </button>
+          </div>
+        )}
+      </li>
+    );
   }
 
   function removalWarning() {
@@ -309,77 +393,88 @@ function EventDetailPage() {
         </div>
 
         <h3>Participants</h3>
-        <div className="grid">
-          {participants.map((p) => (
-            // Participants from GET /api/events/:id are { individual_id, name }
-            // only -- there is no notes field to render here.
-            <div key={p.individual_id} className="card">
-              <h3>{p.name}</h3>
-              {isOwner && (
-                <div className="card-actions">
-                  <button
-                    className="btn btn-danger btn-sm"
-                    onClick={() => {
-                      setError('');
-                      setNotice('');
-                      setRemoving(p);
-                    }}
-                  >
-                    Remove
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
-          {participants.length === 0 && (
-            <div className="empty">No participants added yet.</div>
-          )}
-        </div>
+        {groups.length === 0 ? (
+          <div className="empty">No participants added yet.</div>
+        ) : (
+          <div className="participant-list">
+            {groups.map((p) => (
+              // A native <details> rather than a button plus aria-expanded: it
+              // supplies the keyboard handling, the accessible name and the
+              // expanded/collapsed announcement itself, and the open state
+              // survives a re-render because the page never had to track it.
+              // Participants from GET /api/events/:id are { individual_id,
+              // name } only -- there is no notes field to render here.
+              <details key={p.individual_id} className="card participant">
+                <summary className="participant-summary">
+                  <span className="participant-name">{p.name}</span>
+                  {/* Counted from the loaded items, so the number always
+                      matches what opening the disclosure reveals. That is
+                      deliberately not a raw database count:
+                      filterItemsForViewer hides purchased items belonging to
+                      the viewer's own individuals, so a viewer could otherwise
+                      be promised a figure they cannot reconcile with what they
+                      can actually see. */}
+                  <span className="participant-count">
+                    {p.items.length} {p.items.length === 1 ? 'gift' : 'gifts'}
+                  </span>
+                  <span className="participant-chevron" aria-hidden="true">
+                    ▾
+                  </span>
+                </summary>
 
-        <h3>Gift Items</h3>
-        <ul className="item-list">
-          {items.map((item) => (
-            <li key={item.id}>
-              <div className="item-info">
-                <div className="name">
-                  {item.url ? (
-                    <a href={item.url} target="_blank" rel="noopener noreferrer">
-                      {item.title}
-                    </a>
-                  ) : (
-                    item.title
+                <div className="participant-body">
+                  {/* Remove sits inside the panel rather than in the summary:
+                      an interactive element nested in <summary> would fight
+                      the disclosure's own click-to-toggle, and a destructive
+                      action is better off behind an explicit expand anyway. */}
+                  {isOwner && (
+                    <div className="card-actions">
+                      <button
+                        className="btn btn-danger btn-sm"
+                        onClick={() => {
+                          setError('');
+                          setNotice('');
+                          setRemoving(p);
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </div>
                   )}
-                  {item.purchased && <span className="badge badge-purchased">Purchased</span>}
-                  {item.added_by_guest_token && <span className="badge badge-guest">Guest</span>}
+                  {p.items.length === 0 ? (
+                    <div className="empty">
+                      {p.name} has no gift items in this event.
+                    </div>
+                  ) : (
+                    <ul className="item-list">{p.items.map((item) => renderItem(item))}</ul>
+                  )}
                 </div>
-                <div className="meta">
-                  {/* `!= null` rather than truthiness so a $0 price still renders. */}
-                  {item.price != null && ` · $${item.price}`}
-                  {item.individual_name && ` · For ${item.individual_name}`}
-                </div>
+              </details>
+            ))}
+          </div>
+        )}
+
+        {/* Safety net for items whose individual is not a participant above.
+            See the grouping memo: the server rejects those on both write
+            paths, so this normally renders nothing at all. If it ever does
+            render, the gifts are still listed and still actionable rather than
+            silently dropped by the grouping. */}
+        {unfiled.length > 0 && (
+          <>
+            <h3>Other gifts</h3>
+            <div className="card">
+              {/* A div, not a p: every other .meta in the app is a div/span and
+                  there is no global `p { margin: 0 }` reset, so a <p> here
+                  would pick up the user-agent's 1em block margins. */}
+              <div className="meta">
+                These are not attached to anyone listed above.
               </div>
-              {canModifyItem(item) && (
-                <div className="item-actions">
-                  <button
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => handleTogglePurchased(item)}
-                  >
-                    {item.purchased ? 'Unmark' : 'Mark Purchased'}
-                  </button>
-                  <button
-                    className="btn btn-danger btn-sm"
-                    onClick={() => handleDeleteItem(item.id)}
-                  >
-                    Delete
-                  </button>
-                </div>
-              )}
-            </li>
-          ))}
-          {items.length === 0 && (
-            <div className="empty">No gift items yet.</div>
-          )}
-        </ul>
+              <ul className="item-list">
+                {unfiled.map((item) => renderItem(item, { showRecipient: true }))}
+              </ul>
+            </div>
+          </>
+        )}
 
         {showAddItem && (
           <Modal title="Add Gift Item" onClose={() => setShowAddItem(false)}>
